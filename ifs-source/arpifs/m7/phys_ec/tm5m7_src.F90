@@ -84,6 +84,7 @@ USE TM5M7_EMIS_DATA, ONLY : MODAL_EMISSIONS, &
   &                    rad_emi_bf_sol,    rad_emi_bb_sol,                      &
   &                    frac_pom_sol_bf,   frac_pom_sol_bb, frac_pom_sol_ff,    &
   &                    frac_bc_sol_bf,    frac_bc_sol_bb,  frac_bc_sol_ff
+USE MO_HAM_SS_BLOWSNOW, ONLY : LSSBLOWSNOW, SS_BLOWSNOW_EMIS
 USE OIFS_TO_HAM, ONLY: ind_oifs_ham !% ind_gas_OIFS
 
 IMPLICIT NONE
@@ -398,6 +399,14 @@ ENDIF
 CALL TM5M7_SRC_SS( KIDIA, KFDIA,  KLON, KLEV,         &
                  & PCI,   PCLAKE, PLSM, PSST, ZWNDSS, &
                  & emis_mass, emis_number ,YDEAERSRC)
+
+! sea salt from blowing snow over sea ice (experimental, default off)
+IF (LSSBLOWSNOW .AND. .NOT.YDEAERSRC%NOSEASALT) THEN
+  CALL SS_BLOWSNOW_EMIS(KIDIA, KFDIA, KLON, PCI, PCLAKE, PLSM, PGELAT, ZWNDSS, &
+       & PT(:,KLEV), PQ(:,KLEV), PAP(:,KLEV),                                &
+       & emis_mass(mode_acs)%d3(:,KLEV,4),   emis_mass(mode_cos)%d3(:,KLEV,4), &
+       & emis_number(mode_acs)%d3(:,KLEV,4), emis_number(mode_cos)%d3(:,KLEV,4))
+ENDIF
 
 !------------------------------------------------------------
 !    1.9 INTERPOLATION FIELDS DUST TEGEN ONLINE SCHEME 
