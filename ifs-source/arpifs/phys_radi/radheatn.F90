@@ -19,7 +19,7 @@ SUBROUTINE RADHEATN &
  & PUVDFI , PPARFI , PPARCFI, PTINCFI, PFDIRI, PCDIRI,& 
  & PUVDF  , PPARF  , PPARCF , PTINCF , PFDIR , PCDIR,  &
  & PLWDERIVATIVE, &
- & PNEB   , PAP    , PGP2DSPP )  
+ & PNEB   , PAP    , PGP2DSPP, PDC_RAD, PDC_FLX )  
 
 !**** *RADHEATN* - COMPUTES TEMPERATURE CHANGES DUE TO RADIATION.
 
@@ -107,6 +107,7 @@ USE YOMDYNCORE,ONLY : LAPE, RPLDARE
 USE YOERAD   , ONLY : TERAD
 USE SPP_MOD     , ONLY : TSPP_CONFIG
 USE SPP_GEN_MOD , ONLY : SPP_PERT
+USE MO_RAD_DOUBLECALL, ONLY : LRAD_DOUBLECALL
 
 IMPLICIT NONE
 
@@ -173,6 +174,12 @@ REAL(KIND=JPRB)   ,INTENT(IN)    :: PLWDERIVATIVE(KLON,KLEV+1)
 REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PNEB(KLON,KLEV)
 REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PAP(KLON,KLEV)
 REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PGP2DSPP(KLON, YDSPP_CONFIG%SM%NRFTOTAL)
+! Double radiation call (MO_RAD_DOUBLECALL): fields without aerosol, in the order
+! TSR, TTR, TSRC, TTRC, SSR, STR, SSRC, STRC. PDC_RAD: last radiation call (SW as
+! transmissivity, LW in W m-2); PDC_FLX: net fluxes (W m-2) at this time step,
+! with the same updates as the first call
+REAL(KIND=JPRB)   ,INTENT(IN),OPTIONAL    :: PDC_RAD(KLON,8)
+REAL(KIND=JPRB)   ,INTENT(OUT),OPTIONAL   :: PDC_FLX(KLON,8)
 !-----------------------------------------------------------------------
 
 REAL(KIND=JPRB) ::&
@@ -394,6 +401,13 @@ ELSE
    PFRTHD(KIDIA:KFDIA)   = SUM(PTRTHD(KIDIA:KFDIA,:),2)
 ENDIF
 
+! Double radiation call: same longwave update of the all-sky fluxes without
+! aerosol (TOA and surface). Clear-sky fluxes: in RADFLUX_LAYER, as PFRTHC
+IF (LRAD_DOUBLECALL .AND. PRESENT(PDC_RAD) .AND. PRESENT(PDC_FLX)) THEN
+  PDC_FLX(KIDIA:KFDIA,2) = PDC_RAD(KIDIA:KFDIA,2) + PFRTH(KIDIA:KFDIA,1)      - PEMTD(KIDIA:KFDIA,1)
+  PDC_FLX(KIDIA:KFDIA,6) = PDC_RAD(KIDIA:KFDIA,6) + PFRTH(KIDIA:KFDIA,KLEV+1) - PEMTD(KIDIA:KFDIA,KLEV+1)
+ENDIF
+
 !*         4.0.2     OPTIONAL UPDATE TO SHORTWAVE FLUXES
 
 ! Updating shortwave fluxes to account for local surface albedo has
@@ -482,6 +496,16 @@ DO JK=1,KLEV+1
     PFRSOC(JL,2) = ZI0(JL)*PTRSOC(JL,KLEV+1)+ZSWNETDIFFC(JL) ! ...clear-sky surface
   ENDDO
 ENDDO
+
+! Double radiation call: same scaling and update of the all-sky shortwave
+! fluxes without aerosol (ZSWNETDIFF). Clear-sky fluxes: in RADFLUX_LAYER,
+! as PFRSOC (which the output takes from there, without ZSWNETDIFFC)
+IF (LRAD_DOUBLECALL .AND. PRESENT(PDC_RAD) .AND. PRESENT(PDC_FLX)) THEN
+  DO JL=KIDIA,KFDIA
+    PDC_FLX(JL,1) = ZI0(JL)*PDC_RAD(JL,1) + ZSWNETDIFF(JL)   ! TSR
+    PDC_FLX(JL,5) = ZI0(JL)*PDC_RAD(JL,5) + ZSWNETDIFF(JL)   ! SSR
+  ENDDO
+ENDIF
 
 DO JL=KIDIA,KFDIA
   PFRSOD(JL)  = ZI0(JL)*PTRSOD(JL) *ZSWSURFSCALING(JL)  ! Surface downwelling
